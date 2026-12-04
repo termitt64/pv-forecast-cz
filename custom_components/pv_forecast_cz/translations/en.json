@@ -4,7 +4,10 @@
             "user": {
                 "description": "If you need help with the configuration have a look here: {home_url}",
                 "data": {
-                    "api_key": "API key"
+                    "api_key": "API key",
+                    "peak_power_kwp": "PV peak power (kWp)",
+                    "performance_ratio": "Performance ratio (system losses, 0.1-1.0)",
+                    "inverter_limit_kw": "Inverter AC limit (kW, optional)"
                 }
             }
         },
@@ -15,6 +18,18 @@
         },
         "abort": {
             "already_configured": "This entry is already configured."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "description": "PV system parameters used to convert the irradiance forecast to power and energy.",
+                "data": {
+                    "peak_power_kwp": "PV peak power (kWp)",
+                    "performance_ratio": "Performance ratio (system losses, 0.1-1.0)",
+                    "inverter_limit_kw": "Inverter AC limit (kW, optional)"
+                }
+            }
         }
     }
 }

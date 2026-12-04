@@ -5,6 +5,7 @@ from __future__ import annotations
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_API_KEY, CONF_LATITUDE, CONF_LONGITUDE
+from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from slugify import slugify
@@ -15,13 +16,28 @@ from .api import (
     PVForecastApiClientCommunicationError,
     PVForecastApiClientError,
 )
-from .const import DOMAIN, LOGGER
+from .const import (
+    CONF_INVERTER_LIMIT_KW,
+    CONF_PEAK_POWER_KWP,
+    CONF_PERFORMANCE_RATIO,
+    DEFAULT_PERFORMANCE_RATIO,
+    DOMAIN,
+    LOGGER,
+)
 
 
 class PVForecastFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     """Config flow for PVForecast."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,  # noqa: ARG004
+    ) -> PVForecastOptionsFlowHandler:
+        """Return the options flow handler."""
+        return PVForecastOptionsFlowHandler()
 
     async def async_step_user(
         self,
@@ -63,7 +79,7 @@ class PVForecastFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 )
 
         return self.async_show_form(
-            step_id=None,
+            step_id="user",
             data_schema=vol.Schema(
                 {
                     vol.Required(
@@ -96,6 +112,47 @@ class PVForecastFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                             mode=selector.NumberSelectorMode.BOX,
                         )
                     ),
+                    vol.Required(
+                        CONF_PEAK_POWER_KWP,
+                        default=(user_input or {}).get(
+                            CONF_PEAK_POWER_KWP, vol.UNDEFINED
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0.1,
+                            max=100.0,
+                            step=0.1,
+                            unit_of_measurement="kWp",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Optional(
+                        CONF_PERFORMANCE_RATIO,
+                        default=(user_input or {}).get(
+                            CONF_PERFORMANCE_RATIO, DEFAULT_PERFORMANCE_RATIO
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0.1,
+                            max=1.0,
+                            step=0.01,
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Optional(
+                        CONF_INVERTER_LIMIT_KW,
+                        default=(user_input or {}).get(
+                            CONF_INVERTER_LIMIT_KW, vol.UNDEFINED
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0.1,
+                            max=100.0,
+                            step=0.1,
+                            unit_of_measurement="kW",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
                 },
             ),
             errors=_errors,
@@ -110,3 +167,71 @@ class PVForecastFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             longitude=lon,
         )
         await client.async_get_data()
+
+
+class PVForecastOptionsFlowHandler(config_entries.OptionsFlow):
+    """Options flow for PVForecast (kWp / performance ratio / inverter limit)."""
+
+    async def async_step_init(
+        self,
+        user_input: dict | None = None,
+    ) -> config_entries.ConfigFlowResult:
+        """Manage the options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        entry = self.config_entry
+        current_kwp = entry.options.get(
+            CONF_PEAK_POWER_KWP, entry.data.get(CONF_PEAK_POWER_KWP, vol.UNDEFINED)
+        )
+        current_pr = entry.options.get(
+            CONF_PERFORMANCE_RATIO,
+            entry.data.get(CONF_PERFORMANCE_RATIO, DEFAULT_PERFORMANCE_RATIO),
+        )
+        current_ac = entry.options.get(
+            CONF_INVERTER_LIMIT_KW,
+            entry.data.get(CONF_INVERTER_LIMIT_KW, vol.UNDEFINED),
+        )
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_PEAK_POWER_KWP,
+                        default=current_kwp,
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0.1,
+                            max=100.0,
+                            step=0.1,
+                            unit_of_measurement="kWp",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Optional(
+                        CONF_PERFORMANCE_RATIO,
+                        default=current_pr,
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0.1,
+                            max=1.0,
+                            step=0.01,
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Optional(
+                        CONF_INVERTER_LIMIT_KW,
+                        default=current_ac,
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0.1,
+                            max=100.0,
+                            step=0.1,
+                            unit_of_measurement="kW",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                }
+            ),
+        )

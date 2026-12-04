@@ -1,0 +1,66 @@
+"""Tests for the energy platform."""
+
+from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from custom_components.pv_forecast_cz.energy import async_get_solar_forecast
+from custom_components.pv_forecast_cz.forecast_data import ForecastData
+
+SAMPLE = '{"2024-06-15 10:00:00": 800.0, "2024-06-15 12:00:00": 1000.0}'
+
+
+def _hass(data=None, options=None, domain="pv_forecast_cz", forecast=SAMPLE):
+    entry = MagicMock()
+    entry.domain = domain
+    entry.data = (
+        {"peak_power_kwp": 5.0, "performance_ratio": 0.8} if data is None else data
+    )
+    entry.options = options or {}
+    entry.runtime_data.coordinator.data = ForecastData(forecast)
+    hass = MagicMock()
+    hass.config_entries.async_get_entry.return_value = entry
+    return hass
+
+
+@pytest.fixture(autouse=True)
+def _prague_tz():
+    with patch(
+        "custom_components.pv_forecast_cz.energy.dt_util.get_default_time_zone",
+        return_value=ZoneInfo("Europe/Prague"),
+    ):
+        yield
+
+
+async def test_returns_wh_hours_in_utc():
+    result = await async_get_solar_forecast(_hass(), "id")
+    assert result == {
+        "wh_hours": {
+            "2024-06-15T08:00:00+00:00": pytest.approx(3200.0),
+            "2024-06-15T10:00:00+00:00": pytest.approx(4000.0),
+        }
+    }
+
+
+async def test_clipping():
+    hass = _hass(data={"peak_power_kwp": 5.0, "inverter_limit_kw": 3.0})
+    result = await async_get_solar_forecast(hass, "id")
+    assert result["wh_hours"]["2024-06-15T10:00:00+00:00"] == pytest.approx(3000.0)
+
+
+async def test_options_override_data():
+    hass = _hass(options={"peak_power_kwp": 10.0})
+    result = await async_get_solar_forecast(hass, "id")
+    assert result["wh_hours"]["2024-06-15T08:00:00+00:00"] == pytest.approx(6400.0)
+
+
+async def test_none_without_kwp():
+    assert await async_get_solar_forecast(_hass(data={}), "id") is None
+
+
+async def test_none_for_missing_or_foreign_entry():
+    hass = MagicMock()
+    hass.config_entries.async_get_entry.return_value = None
+    assert await async_get_solar_forecast(hass, "id") is None
+    assert await async_get_solar_forecast(_hass(domain="other"), "id") is None
