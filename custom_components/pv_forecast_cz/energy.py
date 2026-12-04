@@ -1,3 +1,6 @@
+# Copyright (c) 2025-2026 Martin Petera (termitt64)
+# SPDX-License-Identifier: MIT
+
 """Energy platform for PV Forecast: solar forecast for the Energy dashboard."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# Copyright (c) 2025-2026 Martin Petera (termitt64)
+# SPDX-License-Identifier: MIT
+
 """Tests for the energy platform."""
 
 from unittest.mock import MagicMock, patch

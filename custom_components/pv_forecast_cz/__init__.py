@@ -1,3 +1,6 @@
+# Copyright (c) 2025-2026 Martin Petera (termitt64)
+# SPDX-License-Identifier: MIT
+
 """
 Custom integration to integrate PV-Forecast with Home Assistant.
 

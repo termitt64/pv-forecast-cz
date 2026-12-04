@@ -1,3 +1,6 @@
+# Copyright (c) 2025-2026 Martin Petera (termitt64)
+# SPDX-License-Identifier: MIT
+
 """Custom types for PV Forecast intregration."""
 
 from __future__ import annotations

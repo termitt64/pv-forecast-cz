@@ -1,3 +1,6 @@
+# Copyright (c) 2025-2026 Martin Petera (termitt64)
+# SPDX-License-Identifier: MIT
+
 """Data classes for PV Forecast integration."""
 
 from __future__ import annotations

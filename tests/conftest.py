@@ -1,3 +1,6 @@
+# Copyright (c) 2025-2026 Martin Petera (termitt64)
+# SPDX-License-Identifier: MIT
+
 """Make integration submodules importable without running the package __init__.py.
 
 The package __init__ pulls in aiohttp, which is not needed by the pure-logic
