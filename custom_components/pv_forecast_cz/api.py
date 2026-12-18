@@ -5,11 +5,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import socket
 
 import aiohttp
-import async_timeout
 
 from .forecast_data import ForecastData
 
@@ -111,7 +111,7 @@ class PVForecastApiClient:
     ) -> ForecastData:
         """Get information from the API."""
         try:
-            async with async_timeout.timeout(10):
+            async with asyncio.timeout(10):
                 response = await self._session.request(
                     method=method,
                     url=url,
