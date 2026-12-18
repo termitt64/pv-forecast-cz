@@ -144,17 +144,19 @@ class PVForecastSensor(PVForecastEntity, SensorEntity):
         if key == KEY_POWER_NOW:
             return data.get_power_now(now_local, params)
         if key == KEY_ENERGY_TODAY:
-            return data.get_kwh_for_date(now_local.strftime("%Y-%m-%d"), params)
+            return data.get_kwh_for_date(
+                now_local.strftime("%Y-%m-%d"), params, now_local.tzinfo
+            )
         if key == KEY_ENERGY_TODAY_REMAINING:
             return data.get_kwh_remaining_today(now_local, params)
         if key == KEY_ENERGY_TOMORROW:
             tomorrow = (now_local + timedelta(days=1)).strftime("%Y-%m-%d")
-            return data.get_kwh_for_date(tomorrow, params)
+            return data.get_kwh_for_date(tomorrow, params, now_local.tzinfo)
         return None
 
     @property
     def extra_state_attributes(self) -> dict | None:
-        """Hourly irradiance on the irradiance sensor only; kWh is in energy.py."""
+        """Hourly irradiance (raw API labels) on the irradiance sensor only."""
         if self.entity_description.key == KEY_IRRADIANCE_NOW:
             return self.coordinator.data.as_attributes()
         return None

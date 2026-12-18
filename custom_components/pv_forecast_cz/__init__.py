@@ -10,7 +10,6 @@ https://github.com/termitt64/hacs-pv-forecast
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.const import CONF_API_KEY, CONF_LATITUDE, CONF_LONGITUDE, Platform
@@ -18,7 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
 
 from .api import PVForecastApiClient
-from .const import DOMAIN, LOGGER
+from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
 from .coordinator import PVForecastDataUpdateCoordinator
 from .data import PVForecastData
 
@@ -42,7 +41,7 @@ async def async_setup_entry(
         hass=hass,
         logger=LOGGER,
         name=DOMAIN,
-        update_interval=timedelta(hours=1),
+        update_interval=UPDATE_INTERVAL,
     )
     entry.runtime_data = PVForecastData(
         client=PVForecastApiClient(

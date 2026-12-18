@@ -9,11 +9,13 @@ from typing import TYPE_CHECKING
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import (
     PVForecastApiClientAuthenticationError,
     PVForecastApiClientError,
 )
+from .const import LOGGER
 from .forecast_data import ForecastData
 
 if TYPE_CHECKING:
@@ -33,4 +35,10 @@ class PVForecastDataUpdateCoordinator(DataUpdateCoordinator[ForecastData]):
         except PVForecastApiClientAuthenticationError as exception:
             raise ConfigEntryAuthFailed(exception) from exception
         except PVForecastApiClientError as exception:
+            if self.data is not None and self.data.covers(dt_util.now()):
+                LOGGER.warning(
+                    "PV Forecast update failed, keeping previous forecast: %s",
+                    exception,
+                )
+                return self.data
             raise UpdateFailed(exception) from exception

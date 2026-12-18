@@ -11,7 +11,7 @@ import pytest
 from custom_components.pv_forecast_cz.energy import async_get_solar_forecast
 from custom_components.pv_forecast_cz.forecast_data import ForecastData
 
-SAMPLE = '{"2024-06-15 10:00:00": 800.0, "2024-06-15 12:00:00": 1000.0}'
+SAMPLE = '[["2024-06-15 10:00:00", 800.0], ["2024-06-15 11:00:00", 1000.0]]'
 
 
 def _hass(data=None, options=None, domain="pv_forecast_cz", forecast=SAMPLE):
@@ -40,8 +40,8 @@ async def test_returns_wh_hours_in_utc():
     result = await async_get_solar_forecast(_hass(), "id")
     assert result == {
         "wh_hours": {
-            "2024-06-15T08:00:00+00:00": pytest.approx(3200.0),
-            "2024-06-15T10:00:00+00:00": pytest.approx(4000.0),
+            "2024-06-15T08:00:00+00:00": pytest.approx(3600.0),  # mean(800, 1000)
+            "2024-06-15T09:00:00+00:00": pytest.approx(4000.0),  # end of data
         }
     }
 
@@ -49,13 +49,13 @@ async def test_returns_wh_hours_in_utc():
 async def test_clipping():
     hass = _hass(data={"peak_power_kwp": 5.0, "inverter_limit_kw": 3.0})
     result = await async_get_solar_forecast(hass, "id")
-    assert result["wh_hours"]["2024-06-15T10:00:00+00:00"] == pytest.approx(3000.0)
+    assert result["wh_hours"]["2024-06-15T09:00:00+00:00"] == pytest.approx(3000.0)
 
 
 async def test_options_override_data():
     hass = _hass(options={"peak_power_kwp": 10.0})
     result = await async_get_solar_forecast(hass, "id")
-    assert result["wh_hours"]["2024-06-15T08:00:00+00:00"] == pytest.approx(6400.0)
+    assert result["wh_hours"]["2024-06-15T08:00:00+00:00"] == pytest.approx(7200.0)
 
 
 async def test_none_without_kwp():
@@ -67,3 +67,10 @@ async def test_none_for_missing_or_foreign_entry():
     hass.config_entries.async_get_entry.return_value = None
     assert await async_get_solar_forecast(hass, "id") is None
     assert await async_get_solar_forecast(_hass(domain="other"), "id") is None
+
+
+async def test_null_hours_are_left_out():
+    forecast = '[["2024-06-15 10:00:00", null], ["2024-06-15 11:00:00", null]]'
+    assert await async_get_solar_forecast(_hass(forecast=forecast), "id") == {
+        "wh_hours": {}
+    }

@@ -60,7 +60,9 @@ class PVForecastApiClient:
 
     * mandatory parameters
     """
-    # dst=1: timestamps are local wall-clock time incl. DST, matching HA local time
+    # dst=1: automatic time zone incl. DST, so labels are local wall-clock time
+    # (PV Forecast WEB API manual v2.3). Values are hourly means in W/m2 on the
+    # horizontal plane; unavailable hours are null.
     URL = "https://www.pvforecast.cz/api/?key={apikey}&lat={latitude:.3f}&lon={longitude:.3f}&type=hour&number=72&start=today&format=json&dst=1"
 
     def __init__(
