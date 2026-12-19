@@ -34,14 +34,19 @@ from .const import (
     CONF_PANEL_COUNT,
     CONF_PANEL_POWER_WP,
     CONF_PERFORMANCE_RATIO,
+    CONF_SENSORS,
     CONF_STRING_NAME,
     CONF_TILT,
     DEFAULT_AZIMUTH,
     DEFAULT_PERFORMANCE_RATIO,
+    DEFAULT_SENSORS,
     DEFAULT_TILT,
     DOMAIN,
     LOGGER,
     MAX_PANEL_POWER_WP,
+    SENSORS_BOTH,
+    SENSORS_PER_STRING,
+    SENSORS_TOTAL,
     SUBENTRY_TYPE_STRING,
 )
 
@@ -66,6 +71,18 @@ SYSTEM_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_PERFORMANCE_RATIO): _number(0.1, 1.0, 0.01),
         vol.Optional(CONF_INVERTER_LIMIT_KW): _number(0.1, 100.0, 0.1, "kW"),
+    }
+)
+
+OPTIONS_SCHEMA = SYSTEM_SCHEMA.extend(
+    {
+        vol.Required(CONF_SENSORS): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[SENSORS_TOTAL, SENSORS_PER_STRING, SENSORS_BOTH],
+                mode=selector.SelectSelectorMode.LIST,
+                translation_key=CONF_SENSORS,
+            )
+        ),
     }
 )
 
@@ -231,7 +248,7 @@ class PVForecastFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class PVForecastOptionsFlowHandler(config_entries.OptionsFlow):
-    """Options flow for PVForecast (performance ratio / inverter limit)."""
+    """Options flow: performance ratio, inverter limit, sensors shown."""
 
     async def async_step_init(
         self,
@@ -243,11 +260,12 @@ class PVForecastOptionsFlowHandler(config_entries.OptionsFlow):
 
         suggested = {
             CONF_PERFORMANCE_RATIO: DEFAULT_PERFORMANCE_RATIO,
+            CONF_SENSORS: DEFAULT_SENSORS,
             **self.config_entry.options,
         }
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(SYSTEM_SCHEMA, suggested),
+            data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, suggested),
         )
 
 

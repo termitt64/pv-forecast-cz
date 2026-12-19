@@ -92,7 +92,9 @@ class HourGeometry:
         beam = beam_horizontal * rb
         sky = diffuse * (anisotropy * rb + (1.0 - anisotropy) * (1.0 + cos_tilt) / 2)
         ground = ghi * albedo * (1.0 - cos_tilt) / 2
-        return max(beam + sky + ground, 0.0)
+        # A forecast GHI above what the sun can give (kt clipped to 1) would
+        # otherwise be multiplied up by the beam ratio at low sun.
+        return min(max(beam + sky + ground, 0.0), SOLAR_CONSTANT)
 
     def _decompose(self, ghi: float) -> tuple[float, float]:
         """Split GHI into (diffuse, beam on horizontal) with the Erbs model."""

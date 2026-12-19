@@ -231,3 +231,17 @@ def test_covers():
     assert DAY.covers(datetime(2024, 6, 15, 12, 59, tzinfo=PRAGUE))
     assert not DAY.covers(datetime(2024, 6, 15, 13, 0, tzinfo=PRAGUE))
     assert not DAY.covers(datetime(2024, 6, 15, 9, 59, tzinfo=PRAGUE))
+
+
+def test_per_string_getters():
+    params = PVParams(
+        strings=(PVString(3.0, string_id="a"), PVString(2.0, string_id="b")),
+        performance_ratio=0.8,
+    )
+    now = datetime(2024, 6, 15, 10, 37, tzinfo=PRAGUE)
+    assert DAY.get_power_now(now, params, "a") == pytest.approx(600 * 2.4)
+    assert DAY.get_plane_irradiance_now(now, params, "b") == pytest.approx(600)
+    assert DAY.get_kwh_for_date("2024-06-15", params, PRAGUE, "b") == pytest.approx(4.0)
+    morning = datetime(2024, 6, 15, 6, 0, tzinfo=PRAGUE)
+    assert DAY.get_kwh_remaining_today(morning, params, "a") == pytest.approx(6.0)
+    assert DAY.get_kwh_for_date("2024-06-15", params, PRAGUE) == pytest.approx(10.0)

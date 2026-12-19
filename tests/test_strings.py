@@ -45,14 +45,15 @@ def test_no_strings_is_none():
 
 
 def test_strings_and_options():
+    east, west = string(35, 90, 10, 450), string(35.0, 270.0, 8, 450.0)
     params = resolve_pv_params(
-        entry(
-            [string(35, 90, 10, 450), string(35.0, 270.0, 8, 450.0)],
-            {"performance_ratio": 0.85, "inverter_limit_kw": 6},
-        )
+        entry([east, west], {"performance_ratio": 0.85, "inverter_limit_kw": 6})
     )
     assert params == PVParams(
-        strings=(PVString(4.5, 35.0, 90.0), PVString(3.6, 35.0, 270.0)),
+        strings=(
+            PVString(4.5, 35.0, 90.0, east.subentry_id),
+            PVString(3.6, 35.0, 270.0, west.subentry_id),
+        ),
         performance_ratio=0.85,
         ac_limit_kw=6.0,
         latitude=50.0,

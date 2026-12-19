@@ -39,6 +39,12 @@ Under **Configure** on the integration page:
 
 * **Performance ratio**: the share of the rated power that reaches the AC side (cables, inverter, temperature, dirt). 0.80 is typical.
 * **Inverter AC limit** (optional): maximum AC output; the sum of all strings is clipped to it.
+* **Sensors**: which sensors are shown.
+  * *Total* (default): one set for the whole system: current irradiance forecast (horizontal, from PV-Forecast), power now, energy today, energy remaining today, energy tomorrow.
+  * *Per string*: a device for every PV string with its own sensors: irradiance on the string's panel plane, power now, energy today, energy remaining today, energy tomorrow. When the inverter limit clips the total, each string is reduced in the same proportion, so the strings always add up to the total.
+  * *Total and per string*: both sets.
+
+  Sensors of a set that is switched off are removed. The Energy dashboard solar forecast always uses the total.
 
 ## Upgrading from 0.2
 The single "PV peak power (kWp)" value is migrated to one string called "PV string (migrated)", lying flat (tilt 0°) with the same total kWp, so the forecast does not change. Edit that string to your real orientation, tilt and panels.

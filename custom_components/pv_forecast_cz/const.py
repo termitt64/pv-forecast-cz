@@ -16,6 +16,13 @@ CONF_PEAK_POWER_KWP = "peak_power_kwp"
 CONF_PERFORMANCE_RATIO = "performance_ratio"
 CONF_INVERTER_LIMIT_KW = "inverter_limit_kw"
 
+# Which sensors are created (option).
+CONF_SENSORS = "sensors"
+SENSORS_TOTAL = "total"
+SENSORS_PER_STRING = "per_string"
+SENSORS_BOTH = "both"
+DEFAULT_SENSORS = SENSORS_TOTAL
+
 # PV strings are config subentries of this type.
 SUBENTRY_TYPE_STRING = "pv_string"
 CONF_STRING_NAME = "name"

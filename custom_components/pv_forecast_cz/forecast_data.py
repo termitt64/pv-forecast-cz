@@ -41,6 +41,7 @@ class PVString:
     kwp: float
     tilt: float = 0.0  # degrees, 0 = horizontal
     azimuth: float = DEFAULT_AZIMUTH  # degrees, 0 = N, 90 = E, 180 = S
+    string_id: str = ""  # config subentry id
 
 
 @dataclass(frozen=True)
@@ -58,36 +59,73 @@ class PVParams:
         """Return the total DC peak power of all strings."""
         return sum(s.kwp for s in self.strings)
 
-    def power_w(self, irradiance: float, start_utc: datetime) -> float:
-        """
-        Return AC power (W) for the hour starting at start_utc.
-
-        irradiance is the hour mean on the horizontal plane; each string gets
-        it transposed to its own plane. The sum is clipped to the inverter.
-        """
+    def plane_irradiance(self, irradiance: float, start_utc: datetime) -> list[float]:
+        """Return plane-of-array irradiance (W/m2) per string, in string order."""
         if irradiance <= 0.0:
-            return 0.0
+            return [0.0] * len(self.strings)
         geometry = None
-        dc = 0.0
+        result: list[float] = []
         for string in self.strings:
             if string.tilt <= 0.0:
-                poa = irradiance
-            else:
-                if geometry is None:
-                    geometry = hour_geometry(
-                        start_utc.astimezone(UTC), self.latitude, self.longitude
-                    )
-                poa = geometry.transpose(irradiance, string.tilt, string.azimuth)
-            dc += poa * string.kwp
-        power = dc * self.performance_ratio
-        if self.ac_limit_kw is not None:
-            power = min(power, self.ac_limit_kw * 1000.0)
-        return max(power, 0.0)
+                result.append(irradiance)
+                continue
+            if geometry is None:
+                geometry = hour_geometry(
+                    start_utc.astimezone(UTC), self.latitude, self.longitude
+                )
+            result.append(geometry.transpose(irradiance, string.tilt, string.azimuth))
+        return result
+
+    def string_powers_w(self, irradiance: float, start_utc: datetime) -> list[float]:
+        """
+        Return AC power (W) per string, in string order, for one hour.
+
+        irradiance is the hour mean on the horizontal plane; each string gets
+        it transposed to its own plane. When the sum exceeds the inverter
+        limit, every string is scaled by the same factor, so the per-string
+        values always add up to the clipped total.
+        """
+        powers = [
+            max(poa * string.kwp * self.performance_ratio, 0.0)
+            for poa, string in zip(
+                self.plane_irradiance(irradiance, start_utc), self.strings, strict=True
+            )
+        ]
+        total = sum(powers)
+        if self.ac_limit_kw is not None and total > self.ac_limit_kw * 1000.0:
+            scale = self.ac_limit_kw * 1000.0 / total
+            powers = [power * scale for power in powers]
+        return powers
+
+    def power_w(
+        self, irradiance: float, start_utc: datetime, string_id: str | None = None
+    ) -> float:
+        """Return AC power (W) of the system, or of one string if string_id."""
+        powers = self.string_powers_w(irradiance, start_utc)
+        if string_id is None:
+            return sum(powers)
+        return sum(
+            power
+            for power, string in zip(powers, self.strings, strict=True)
+            if string.string_id == string_id
+        )
+
+    def string_plane_irradiance(
+        self, irradiance: float, start_utc: datetime, string_id: str
+    ) -> float | None:
+        """Return plane-of-array irradiance (W/m2) of one string."""
+        for poa, string in zip(
+            self.plane_irradiance(irradiance, start_utc), self.strings, strict=True
+        ):
+            if string.string_id == string_id:
+                return poa
+        return None
 
 
-def string_from_subentry(data: Mapping[str, Any]) -> PVString:
+def string_from_subentry(data: Mapping[str, Any], string_id: str = "") -> PVString:
     """Build a PVString from a PV string subentry's data."""
     return PVString(
+        string_id=string_id,
         kwp=int(data[CONF_PANEL_COUNT]) * float(data[CONF_PANEL_POWER_WP]) / 1000.0,
         tilt=float(data.get(CONF_TILT, 0.0)),
         azimuth=float(data.get(CONF_AZIMUTH, DEFAULT_AZIMUTH)),
@@ -97,7 +135,7 @@ def string_from_subentry(data: Mapping[str, Any]) -> PVString:
 def resolve_pv_params(entry: ConfigEntry) -> PVParams | None:
     """Return PV params of a config entry, None if it has no PV string."""
     strings = tuple(
-        string_from_subentry(subentry.data)
+        string_from_subentry(subentry.data, subentry.subentry_id)
         for subentry in entry.subentries.values()
         if subentry.subentry_type == SUBENTRY_TYPE_STRING
     )
@@ -225,23 +263,46 @@ class ForecastData:
                 return slot
         return None
 
-    def get_power_now(self, now_local: datetime, params: PVParams) -> float | None:
+    def get_power_now(
+        self, now_local: datetime, params: PVParams, string_id: str | None = None
+    ) -> float | None:
         """Return forecast AC power (W) for the slot containing now_local."""
         slot = self._slot_at(now_local)
-        return None if slot is None else params.power_w(slot.irradiance, slot.start_utc)
+        if slot is None:
+            return None
+        return params.power_w(slot.irradiance, slot.start_utc, string_id)
 
-    def get_kwh_for_date(self, date_prefix: str, params: PVParams, tz: tzinfo) -> float:
-        """Return total forecast kWh for slots starting on a local date."""
+    def get_plane_irradiance_now(
+        self, now_local: datetime, params: PVParams, string_id: str
+    ) -> float | None:
+        """Return forecast irradiance (W/m2) on one string's plane, slot of now."""
+        slot = self._slot_at(now_local)
+        if slot is None:
+            return None
+        return params.string_plane_irradiance(
+            slot.irradiance, slot.start_utc, string_id
+        )
+
+    def get_kwh_for_date(
+        self,
+        date_prefix: str,
+        params: PVParams,
+        tz: tzinfo,
+        string_id: str | None = None,
+    ) -> float:
+        """Return forecast kWh for slots starting on a local date."""
         return (
             sum(
-                params.power_w(slot.irradiance, slot.start_utc)
+                params.power_w(slot.irradiance, slot.start_utc, string_id)
                 for slot in self.slots(tz)
                 if slot.irradiance is not None and slot.label.startswith(date_prefix)
             )
             / 1000.0
         )
 
-    def get_kwh_remaining_today(self, now_local: datetime, params: PVParams) -> float:
+    def get_kwh_remaining_today(
+        self, now_local: datetime, params: PVParams, string_id: str | None = None
+    ) -> float:
         """Return forecast kWh from now_local to end of day, current slot prorated."""
         date_prefix = now_local.strftime("%Y-%m-%d")
         now_utc = now_local.astimezone(UTC)
@@ -256,7 +317,9 @@ class ForecastData:
                 if now_utc <= slot.start_utc
                 else (slot.end_utc - now_utc) / SLOT_LENGTH
             )
-            total_wh += params.power_w(slot.irradiance, slot.start_utc) * fraction
+            total_wh += (
+                params.power_w(slot.irradiance, slot.start_utc, string_id) * fraction
+            )
         return total_wh / 1000.0
 
     def compute_wh_hours_utc(self, params: PVParams, tz: tzinfo) -> dict[str, float]:

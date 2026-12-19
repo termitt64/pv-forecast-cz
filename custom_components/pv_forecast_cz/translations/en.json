@@ -89,12 +89,23 @@
                 "description": "System-wide parameters. PV strings (orientation, tilt, panels) are edited on the integration page.",
                 "data": {
                     "performance_ratio": "Performance ratio (system losses, 0.1-1.0)",
-                    "inverter_limit_kw": "Inverter AC limit (kW, optional)"
+                    "inverter_limit_kw": "Inverter AC limit (kW, optional)",
+                    "sensors": "Sensors"
                 },
                 "data_description": {
                     "performance_ratio": "Share of the panels' rated power that reaches the AC side (cabling, inverter, temperature, soiling). 0.80 is typical.",
-                    "inverter_limit_kw": "Maximum AC output of the inverter(s). The forecast of all strings together is clipped to it. Leave empty for no limit."
+                    "inverter_limit_kw": "Maximum AC output of the inverter(s). The forecast of all strings together is clipped to it. Leave empty for no limit.",
+                    "sensors": "Total: one set of sensors for the whole system. Per string: a device per PV string with its own irradiance, power and energy sensors (inverter clipping is shared between the strings). Both: all of them. Sensors that are no longer shown are removed."
                 }
+            }
+        }
+    },
+    "selector": {
+        "sensors": {
+            "options": {
+                "total": "Total",
+                "per_string": "Per string",
+                "both": "Total and per string"
             }
         }
     }

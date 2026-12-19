@@ -111,3 +111,44 @@ def test_strings_add_up_and_clip_together():
         strings=(east, west), ac_limit_kw=2.0, latitude=LAT, longitude=LON
     )
     assert clipped.power_w(800, SUMMER_NOON) == pytest.approx(2000.0)
+
+
+# --- per-string values ---------------------------------------------------
+
+EAST = PVString(4.0, 30, 90, "east")
+WEST = PVString(2.0, 30, 270, "west")
+SYSTEM = PVParams(strings=(EAST, WEST), latitude=LAT, longitude=LON)
+SYSTEM_CLIP = PVParams(
+    strings=(EAST, WEST), ac_limit_kw=2.0, latitude=LAT, longitude=LON
+)
+
+
+@pytest.mark.parametrize("params", [SYSTEM, SYSTEM_CLIP])
+@pytest.mark.parametrize("start", [SUMMER_MORNING, SUMMER_NOON, SUMMER_EVENING])
+def test_string_values_add_up_to_total(params, start):
+    total = params.power_w(500, start)
+    assert params.power_w(500, start, "east") + params.power_w(
+        500, start, "west"
+    ) == pytest.approx(total)
+    assert params.power_w(500, start, "unknown") == 0.0
+
+
+def test_clipping_is_shared_in_proportion():
+    unclipped = [SYSTEM.power_w(800, SUMMER_NOON, s) for s in ("east", "west")]
+    clipped = [SYSTEM_CLIP.power_w(800, SUMMER_NOON, s) for s in ("east", "west")]
+    assert sum(clipped) == pytest.approx(2000.0)
+    assert clipped[0] / clipped[1] == pytest.approx(unclipped[0] / unclipped[1])
+
+
+def test_string_plane_irradiance():
+    geometry = hour_geometry(SUMMER_MORNING, LAT, LON)
+    assert SYSTEM.string_plane_irradiance(400, SUMMER_MORNING, "east") == (
+        pytest.approx(geometry.transpose(400, 30, 90))
+    )
+    assert SYSTEM.string_plane_irradiance(400, SUMMER_MORNING, "nope") is None
+
+
+def test_unphysical_input_is_capped():
+    # 800 W/m2 at a December noon is beyond clear sky; no plane exceeds the sun
+    geometry = hour_geometry(WINTER_NOON, LAT, LON)
+    assert geometry.transpose(800.0, 60.0, 180.0) <= 1367.0
