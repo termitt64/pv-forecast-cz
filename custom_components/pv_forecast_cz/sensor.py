@@ -137,7 +137,7 @@ class PVForecastSensor(PVForecastEntity, SensorEntity):
             return data.get_forecast(now_local.strftime("%Y-%m-%d %H:00:00"))
 
         entry = self.coordinator.config_entry
-        params = resolve_pv_params(entry.data, entry.options)
+        params = resolve_pv_params(entry)
         if params is None:
             return None
 

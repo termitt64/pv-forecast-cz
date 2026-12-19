@@ -12,13 +12,23 @@ import pytest
 from custom_components.pv_forecast_cz.forecast_data import (
     ForecastData,
     PVParams,
-    resolve_pv_params,
+    PVString,
 )
 
 PRAGUE = ZoneInfo("Europe/Prague")
-P = PVParams(kwp=5.0, performance_ratio=0.8)  # W = irradiance * 4
-P_CLIP = PVParams(kwp=5.0, performance_ratio=0.8, ac_limit_kw=3.0)
-UNIT = PVParams(kwp=1.0, performance_ratio=1.0)  # W = irradiance
+
+
+def flat(kwp: float, pr: float = 0.8, limit: float | None = None) -> PVParams:
+    """One horizontal string: power = irradiance * kwp * pr, as before strings."""
+    return PVParams(
+        strings=(PVString(kwp=kwp),), performance_ratio=pr, ac_limit_kw=limit
+    )
+
+
+P = flat(5.0)  # W = irradiance * 4
+P_CLIP = flat(5.0, limit=3.0)
+UNIT = flat(1.0, pr=1.0)  # W = irradiance
+NOON_UTC = datetime(2024, 6, 15, 10, tzinfo=UTC)
 
 
 def fd(*pairs) -> ForecastData:
@@ -56,9 +66,9 @@ def test_irradiance_attributes_keep_raw_labels():
 
 
 def test_power_w_and_clipping():
-    assert P.power_w(500) == pytest.approx(2000)
-    assert P_CLIP.power_w(1000) == pytest.approx(3000)
-    assert P.power_w(-5) == 0.0
+    assert P.power_w(500, NOON_UTC) == pytest.approx(2000)
+    assert P_CLIP.power_w(1000, NOON_UTC) == pytest.approx(3000)
+    assert P.power_w(-5, NOON_UTC) == 0.0
 
 
 # --- item 3: centred labels -> slot h..h+1 = mean(h, h+1) ----------------
@@ -221,11 +231,3 @@ def test_covers():
     assert DAY.covers(datetime(2024, 6, 15, 12, 59, tzinfo=PRAGUE))
     assert not DAY.covers(datetime(2024, 6, 15, 13, 0, tzinfo=PRAGUE))
     assert not DAY.covers(datetime(2024, 6, 15, 9, 59, tzinfo=PRAGUE))
-
-
-def test_resolve_pv_params():
-    assert resolve_pv_params({}, {}) is None
-    data = {"peak_power_kwp": 5, "performance_ratio": 0.9, "inverter_limit_kw": 4}
-    assert resolve_pv_params(data, {}) == PVParams(5.0, 0.9, 4.0)
-    # Options replace data as a whole, so a cleared inverter limit stays cleared
-    assert resolve_pv_params(data, {"peak_power_kwp": 7}) == PVParams(7.0, 0.8, None)

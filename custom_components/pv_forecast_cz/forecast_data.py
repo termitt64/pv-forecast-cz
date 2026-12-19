@@ -8,57 +8,111 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE
 
 from .const import (
+    CONF_AZIMUTH,
     CONF_INVERTER_LIMIT_KW,
-    CONF_PEAK_POWER_KWP,
+    CONF_PANEL_COUNT,
+    CONF_PANEL_POWER_WP,
     CONF_PERFORMANCE_RATIO,
+    CONF_TILT,
+    DEFAULT_AZIMUTH,
     DEFAULT_PERFORMANCE_RATIO,
+    SUBENTRY_TYPE_STRING,
 )
+from .solar import hour_geometry
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Any
+
+    from homeassistant.config_entries import ConfigEntry
 
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 SLOT_LENGTH = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
+class PVString:
+    """One PV string: panels sharing a tilt and an azimuth."""
+
+    kwp: float
+    tilt: float = 0.0  # degrees, 0 = horizontal
+    azimuth: float = DEFAULT_AZIMUTH  # degrees, 0 = N, 90 = E, 180 = S
+
+
+@dataclass(frozen=True)
 class PVParams:
     """Physical PV system parameters for irradiance to power conversion."""
 
-    kwp: float
+    strings: tuple[PVString, ...]
     performance_ratio: float = DEFAULT_PERFORMANCE_RATIO
     ac_limit_kw: float | None = None
+    latitude: float = 50.0
+    longitude: float = 14.5
 
-    def power_w(self, irradiance: float) -> float:
-        """Convert irradiance (W/m2) to AC power (W), clipped to the inverter limit."""
-        power = irradiance * self.kwp * self.performance_ratio
+    @property
+    def kwp(self) -> float:
+        """Return the total DC peak power of all strings."""
+        return sum(s.kwp for s in self.strings)
+
+    def power_w(self, irradiance: float, start_utc: datetime) -> float:
+        """
+        Return AC power (W) for the hour starting at start_utc.
+
+        irradiance is the hour mean on the horizontal plane; each string gets
+        it transposed to its own plane. The sum is clipped to the inverter.
+        """
+        if irradiance <= 0.0:
+            return 0.0
+        geometry = None
+        dc = 0.0
+        for string in self.strings:
+            if string.tilt <= 0.0:
+                poa = irradiance
+            else:
+                if geometry is None:
+                    geometry = hour_geometry(
+                        start_utc.astimezone(UTC), self.latitude, self.longitude
+                    )
+                poa = geometry.transpose(irradiance, string.tilt, string.azimuth)
+            dc += poa * string.kwp
+        power = dc * self.performance_ratio
         if self.ac_limit_kw is not None:
             power = min(power, self.ac_limit_kw * 1000.0)
         return max(power, 0.0)
 
 
-def resolve_pv_params(
-    data: Mapping[str, Any], options: Mapping[str, Any]
-) -> PVParams | None:
-    """Return PV params from options if set there, else from entry data."""
-    source = options if CONF_PEAK_POWER_KWP in options else data
-    kwp = source.get(CONF_PEAK_POWER_KWP)
-    if kwp is None:
+def string_from_subentry(data: Mapping[str, Any]) -> PVString:
+    """Build a PVString from a PV string subentry's data."""
+    return PVString(
+        kwp=int(data[CONF_PANEL_COUNT]) * float(data[CONF_PANEL_POWER_WP]) / 1000.0,
+        tilt=float(data.get(CONF_TILT, 0.0)),
+        azimuth=float(data.get(CONF_AZIMUTH, DEFAULT_AZIMUTH)),
+    )
+
+
+def resolve_pv_params(entry: ConfigEntry) -> PVParams | None:
+    """Return PV params of a config entry, None if it has no PV string."""
+    strings = tuple(
+        string_from_subentry(subentry.data)
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == SUBENTRY_TYPE_STRING
+    )
+    if not strings:
         return None
+    options = entry.options
+    limit = options.get(CONF_INVERTER_LIMIT_KW)
     return PVParams(
-        kwp=float(kwp),
+        strings=strings,
         performance_ratio=float(
-            source.get(CONF_PERFORMANCE_RATIO, DEFAULT_PERFORMANCE_RATIO)
+            options.get(CONF_PERFORMANCE_RATIO, DEFAULT_PERFORMANCE_RATIO)
         ),
-        ac_limit_kw=(
-            float(source[CONF_INVERTER_LIMIT_KW])
-            if source.get(CONF_INVERTER_LIMIT_KW) is not None
-            else None
-        ),
+        ac_limit_kw=float(limit) if limit is not None else None,
+        latitude=float(entry.data[CONF_LATITUDE]),
+        longitude=float(entry.data[CONF_LONGITUDE]),
     )
 
 
@@ -174,13 +228,13 @@ class ForecastData:
     def get_power_now(self, now_local: datetime, params: PVParams) -> float | None:
         """Return forecast AC power (W) for the slot containing now_local."""
         slot = self._slot_at(now_local)
-        return None if slot is None else params.power_w(slot.irradiance)
+        return None if slot is None else params.power_w(slot.irradiance, slot.start_utc)
 
     def get_kwh_for_date(self, date_prefix: str, params: PVParams, tz: tzinfo) -> float:
         """Return total forecast kWh for slots starting on a local date."""
         return (
             sum(
-                params.power_w(slot.irradiance)
+                params.power_w(slot.irradiance, slot.start_utc)
                 for slot in self.slots(tz)
                 if slot.irradiance is not None and slot.label.startswith(date_prefix)
             )
@@ -202,7 +256,7 @@ class ForecastData:
                 if now_utc <= slot.start_utc
                 else (slot.end_utc - now_utc) / SLOT_LENGTH
             )
-            total_wh += params.power_w(slot.irradiance) * fraction
+            total_wh += params.power_w(slot.irradiance, slot.start_utc) * fraction
         return total_wh / 1000.0
 
     def compute_wh_hours_utc(self, params: PVParams, tz: tzinfo) -> dict[str, float]:
@@ -217,5 +271,7 @@ class ForecastData:
             if slot.irradiance is None:
                 continue
             key = slot.start_utc.isoformat()
-            result[key] = result.get(key, 0.0) + params.power_w(slot.irradiance)
+            result[key] = result.get(key, 0.0) + params.power_w(
+                slot.irradiance, slot.start_utc
+            )
         return result

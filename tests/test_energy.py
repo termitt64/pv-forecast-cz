@@ -3,10 +3,12 @@
 
 """Tests for the energy platform."""
 
+from types import MappingProxyType
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.config_entries import ConfigSubentry
 
 from custom_components.pv_forecast_cz.energy import async_get_solar_forecast
 from custom_components.pv_forecast_cz.forecast_data import ForecastData
@@ -14,13 +16,23 @@ from custom_components.pv_forecast_cz.forecast_data import ForecastData
 SAMPLE = '[["2024-06-15 10:00:00", 800.0], ["2024-06-15 11:00:00", 1000.0]]'
 
 
-def _hass(data=None, options=None, domain="pv_forecast_cz", forecast=SAMPLE):
+FLAT_5KWP = {"tilt": 0, "azimuth": 180, "panel_count": 10, "panel_power_wp": 500}
+
+
+def _hass(strings=(FLAT_5KWP,), options=None, domain="pv_forecast_cz", forecast=SAMPLE):
     entry = MagicMock()
     entry.domain = domain
-    entry.data = (
-        {"peak_power_kwp": 5.0, "performance_ratio": 0.8} if data is None else data
-    )
-    entry.options = options or {}
+    entry.data = {"api_key": "k", "latitude": 50.0, "longitude": 14.5}
+    entry.options = {"performance_ratio": 0.8} if options is None else options
+    entry.subentries = {
+        str(i): ConfigSubentry(
+            data=MappingProxyType(s),
+            subentry_type="pv_string",
+            title="s",
+            unique_id=None,
+        )
+        for i, s in enumerate(strings)
+    }
     entry.runtime_data.coordinator.data = ForecastData(forecast)
     hass = MagicMock()
     hass.config_entries.async_get_entry.return_value = entry
@@ -47,19 +59,19 @@ async def test_returns_wh_hours_in_utc():
 
 
 async def test_clipping():
-    hass = _hass(data={"peak_power_kwp": 5.0, "inverter_limit_kw": 3.0})
+    hass = _hass(options={"inverter_limit_kw": 3.0})
     result = await async_get_solar_forecast(hass, "id")
     assert result["wh_hours"]["2024-06-15T09:00:00+00:00"] == pytest.approx(3000.0)
 
 
-async def test_options_override_data():
-    hass = _hass(options={"peak_power_kwp": 10.0})
+async def test_strings_add_up():
+    hass = _hass(strings=(FLAT_5KWP, FLAT_5KWP))
     result = await async_get_solar_forecast(hass, "id")
     assert result["wh_hours"]["2024-06-15T08:00:00+00:00"] == pytest.approx(7200.0)
 
 
-async def test_none_without_kwp():
-    assert await async_get_solar_forecast(_hass(data={}), "id") is None
+async def test_none_without_strings():
+    assert await async_get_solar_forecast(_hass(strings=()), "id") is None
 
 
 async def test_none_for_missing_or_foreign_entry():

@@ -29,7 +29,7 @@ async def async_get_solar_forecast(
     if runtime is None or runtime.coordinator.data is None:
         return None
 
-    params = resolve_pv_params(entry.data, entry.options)
+    params = resolve_pv_params(entry)
     if params is None:
         return None
 

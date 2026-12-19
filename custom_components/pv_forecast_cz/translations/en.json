@@ -5,9 +5,30 @@
                 "description": "If you need help with the configuration have a look here: {home_url}",
                 "data": {
                     "api_key": "API key",
-                    "peak_power_kwp": "PV peak power (kWp)",
+                    "latitude": "Latitude",
+                    "longitude": "Longitude",
                     "performance_ratio": "Performance ratio (system losses, 0.1-1.0)",
                     "inverter_limit_kw": "Inverter AC limit (kW, optional)"
+                },
+                "data_description": {
+                    "performance_ratio": "Share of the panels' rated power that reaches the AC side (cabling, inverter, temperature, soiling). 0.80 is typical.",
+                    "inverter_limit_kw": "Maximum AC output of the inverter(s). The forecast of all strings together is clipped to it."
+                }
+            },
+            "string": {
+                "title": "First PV string",
+                "description": "A string is a group of identical panels with the same tilt and orientation. You can add more strings later from the integration page (Add PV string).",
+                "data": {
+                    "name": "Name",
+                    "azimuth": "Orientation (azimuth)",
+                    "tilt": "Tilt",
+                    "panel_count": "Number of panels",
+                    "panel_power_wp": "Panel peak power"
+                },
+                "data_description": {
+                    "azimuth": "Compass direction the panels face: 0 = north, 90 = east, 180 = south, 270 = west.",
+                    "tilt": "Angle from the horizontal: 0 = flat, 90 = vertical (facade).",
+                    "panel_power_wp": "Rated power of one panel (STC), as on its datasheet."
                 }
             }
         },
@@ -20,14 +41,59 @@
             "already_configured": "This entry is already configured."
         }
     },
+    "config_subentries": {
+        "pv_string": {
+            "entry_type": "PV string",
+            "initiate_flow": {
+                "user": "Add PV string"
+            },
+            "step": {
+                "user": {
+                    "title": "Add PV string",
+                    "description": "A string is a group of identical panels with the same tilt and orientation.",
+                    "data": {
+                        "name": "Name",
+                        "azimuth": "Orientation (azimuth)",
+                        "tilt": "Tilt",
+                        "panel_count": "Number of panels",
+                        "panel_power_wp": "Panel peak power"
+                    },
+                    "data_description": {
+                        "azimuth": "Compass direction the panels face: 0 = north, 90 = east, 180 = south, 270 = west.",
+                        "tilt": "Angle from the horizontal: 0 = flat, 90 = vertical (facade).",
+                        "panel_power_wp": "Rated power of one panel (STC), as on its datasheet."
+                    }
+                },
+                "reconfigure": {
+                    "title": "Edit PV string",
+                    "description": "Current peak power of this string: {kwp} kWp.",
+                    "data": {
+                        "name": "Name",
+                        "azimuth": "Orientation (azimuth)",
+                        "tilt": "Tilt",
+                        "panel_count": "Number of panels",
+                        "panel_power_wp": "Panel peak power"
+                    },
+                    "data_description": {
+                        "azimuth": "Compass direction the panels face: 0 = north, 90 = east, 180 = south, 270 = west.",
+                        "tilt": "Angle from the horizontal: 0 = flat, 90 = vertical (facade).",
+                        "panel_power_wp": "Rated power of one panel (STC), as on its datasheet."
+                    }
+                }
+            }
+        }
+    },
     "options": {
         "step": {
             "init": {
-                "description": "PV system parameters used to convert the irradiance forecast to power and energy.",
+                "description": "System-wide parameters. PV strings (orientation, tilt, panels) are edited on the integration page.",
                 "data": {
-                    "peak_power_kwp": "PV peak power (kWp)",
                     "performance_ratio": "Performance ratio (system losses, 0.1-1.0)",
                     "inverter_limit_kw": "Inverter AC limit (kW, optional)"
+                },
+                "data_description": {
+                    "performance_ratio": "Share of the panels' rated power that reaches the AC side (cabling, inverter, temperature, soiling). 0.80 is typical.",
+                    "inverter_limit_kw": "Maximum AC output of the inverter(s). The forecast of all strings together is clipped to it. Leave empty for no limit."
                 }
             }
         }

@@ -20,11 +20,14 @@ from .api import PVForecastApiClient
 from .const import DOMAIN, LOGGER, UPDATE_INTERVAL
 from .coordinator import PVForecastDataUpdateCoordinator
 from .data import PVForecastData
+from .migration import async_migrate_entry
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .data import PVForecastConfigEntry
+
+__all__ = ["async_migrate_entry", "async_setup_entry", "async_unload_entry"]
 
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
